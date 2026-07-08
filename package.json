@@ -1,0 +1,27 @@
+{
+  "name": "yt-shorts-remotion",
+  "version": "1.0.0",
+  "description": "Remotion project for producing 9:16 vertical YouTube Shorts with word-by-word synchronized captions",
+  "scripts": {
+    "start": "remotion studio src/index.ts",
+    "dev": "remotion studio src/index.ts",
+    "build": "remotion render src/index.ts",
+    "render": "remotion render src/index.ts CaptionedShort out/CaptionedShort.mp4",
+    "upgrade": "remotion upgrade"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.290",
+    "@remotion/media-utils": "4.0.290",
+    "remotion": "4.0.290",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.1",
+    "@types/react-dom": "18.3.1",
+    "typescript": "5.4.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
