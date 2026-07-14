@@ -5,58 +5,83 @@ import {
   staticFile,
   useVideoConfig,
 } from "remotion";
-import { parseSrt, srtToWordTimings } from "../utils/srtParser";
+import {
+  parseSrt,
+  srtToWordTimings,
+  wordTimingsToPhrases,
+  srtDurationInFrames,
+} from "../utils/srtParser";
+import {
+  CAPTION_STYLES,
+  CaptionStyleName,
+  CaptionPosition,
+  CaptionDisplayMode,
+} from "../utils/captionStyles";
 import CaptionRenderer from "../components/CaptionRenderer";
+import HookOverlay, { useHookScale } from "../components/HookOverlay";
+import ProgressBar from "../components/ProgressBar";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Constants — mirror the Python/PIL pipeline conventions
-// ─────────────────────────────────────────────────────────────────────────────
-export const TOP_PAD = 170;
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Props
+// Props — defaults tuned for high-retention YouTube Shorts
 // ─────────────────────────────────────────────────────────────────────────────
 export interface CaptionedShortProps {
   audioFile: string;
   srtFile: string;
   backgroundColor: string;
+  /** Caption visual preset: gold (original), bold (stroke + white), neon */
+  captionStyle: CaptionStyleName;
+  /** phrase = one SRT line at a time (recommended); all = full transcript */
+  displayMode: CaptionDisplayMode;
+  /** Vertical placement avoiding YouTube UI overlays */
+  captionPosition: CaptionPosition;
+  fontSize: number;
+  /** Opening hook flash + label in first ~1.5 s */
+  showHook: boolean;
+  /** Thin progress bar below top safe zone */
+  showProgress: boolean;
 }
 
 export const captionedShortDefaultProps: CaptionedShortProps = {
   audioFile: "audio/sample.mp3",
   srtFile: "captions/sample.srt",
   backgroundColor: "#1a1a2e",
+  captionStyle: "bold",
+  displayMode: "phrase",
+  captionPosition: "center",
+  fontSize: 72,
+  showHook: true,
+  showProgress: true,
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Composition component
-// ─────────────────────────────────────────────────────────────────────────────
+const HOOK_DURATION_FRAMES = 45;
 
-/**
- * CaptionedShort — 1080×1920 vertical composition.
- *
- * Reads `srtFile` via staticFile() at bundle time (Remotion makes the
- * /public directory available as static assets). The SRT is fetched once
- * inside the component via a synchronous-style pattern using Remotion's
- * delayRender / continueRender for async data, but to keep things simple
- * and avoid hydration issues we embed the SRT content as a prop when
- * registering the composition in Root.tsx.
- */
-export const CaptionedShort: React.FC<
+// ─────────────────────────────────────────────────────────────────────────────
+// Inner component — needs hooks for hook scale
+// ─────────────────────────────────────────────────────────────────────────────
+const CaptionedShortInner: React.FC<
   CaptionedShortProps & { srtContent: string }
-> = ({ audioFile, srtContent, backgroundColor }) => {
+> = ({
+  audioFile,
+  srtContent,
+  backgroundColor,
+  captionStyle,
+  displayMode,
+  captionPosition,
+  fontSize,
+  showHook,
+  showProgress,
+}) => {
   const { fps } = useVideoConfig();
+  const hookScale = useHookScale(HOOK_DURATION_FRAMES);
 
   const entries = parseSrt(srtContent);
   const wordTimings = srtToWordTimings(entries, fps);
+  const phrases = wordTimingsToPhrases(wordTimings);
+  const durationInFrames = srtDurationInFrames(entries, fps);
+  const style = CAPTION_STYLES[captionStyle];
 
   return (
-    <AbsoluteFill
-      style={{
-        background: backgroundColor,
-      }}
-    >
-      {/* Subtle vignette overlay */}
+    <AbsoluteFill style={{ background: backgroundColor }}>
       <AbsoluteFill
         style={{
           background:
@@ -65,11 +90,33 @@ export const CaptionedShort: React.FC<
         }}
       />
 
-      {/* Audio track */}
       <Audio src={staticFile(audioFile)} />
 
-      {/* Word-by-word caption renderer */}
-      <CaptionRenderer wordTimings={wordTimings} topPad={TOP_PAD} />
+      {showProgress && <ProgressBar durationInFrames={durationInFrames} />}
+
+      {showHook && (
+        <HookOverlay
+          phrases={phrases}
+          hookDurationFrames={HOOK_DURATION_FRAMES}
+        />
+      )}
+
+      <CaptionRenderer
+        wordTimings={wordTimings}
+        phrases={phrases}
+        captionPosition={captionPosition}
+        displayMode={displayMode}
+        captionStyle={style}
+        fontSize={fontSize}
+        hookScale={showHook ? hookScale : 1}
+      />
     </AbsoluteFill>
   );
 };
+
+/**
+ * CaptionedShort — 1080×1920 vertical composition optimized for YouTube Shorts.
+ */
+export const CaptionedShort: React.FC<
+  CaptionedShortProps & { srtContent: string }
+> = (props) => <CaptionedShortInner {...props} />;

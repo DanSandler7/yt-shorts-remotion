@@ -37,7 +37,7 @@ export const RemotionRoot: React.FC = () => {
   return (
     <Composition
       id="CaptionedShort"
-      component={CaptionedShort}
+      component={CaptionedShort as unknown as React.FC<Record<string, unknown>>}
       durationInFrames={durationInFrames}
       fps={FPS}
       width={WIDTH}

@@ -1,16 +1,18 @@
 import React from "react";
 import { useCurrentFrame, interpolate, spring, useVideoConfig } from "remotion";
 import { WordTiming } from "../utils/srtParser";
+import { CaptionStyle } from "../utils/captionStyles";
 
 interface CaptionWordProps {
   timing: WordTiming;
+  style: CaptionStyle;
 }
 
 /**
  * Renders a single word. When the playhead is within that word's frame range,
  * it "pops" with a scale spring animation and switches to the highlight color.
  */
-const CaptionWord: React.FC<CaptionWordProps> = ({ timing }) => {
+const CaptionWord: React.FC<CaptionWordProps> = ({ timing, style }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -26,26 +28,34 @@ const CaptionWord: React.FC<CaptionWordProps> = ({ timing }) => {
       })
     : 1;
 
-  const clampedScale = interpolate(scale, [0, 1], [1, 1.15], {
+  const clampedScale = interpolate(scale, [0, 1], [1, style.activeScale], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
-  const color = isActive ? "#FFD700" : isPast ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.9)";
+  const color = isActive
+    ? style.activeColor
+    : isPast
+      ? style.pastColor
+      : style.upcomingColor;
+
+  const stroke =
+    style.strokeWidth > 0
+      ? `${style.strokeWidth}px ${style.strokeColor}`
+      : undefined;
 
   return (
     <span
       style={{
         display: "inline-block",
         color,
+        WebkitTextStroke: stroke,
+        paintOrder: style.strokeWidth > 0 ? "stroke fill" : undefined,
         transform: `scale(${clampedScale})`,
         transformOrigin: "center bottom",
         marginRight: "0.22em",
-        fontWeight: isActive ? 800 : 600,
-        textShadow: isActive
-          ? "0 0 18px rgba(255,215,0,0.7)"
-          : "0 2px 8px rgba(0,0,0,0.6)",
-        transition: "color 0.05s",
+        fontWeight: isActive ? style.activeFontWeight : style.inactiveFontWeight,
+        textShadow: isActive ? style.activeGlow : style.inactiveShadow,
       }}
     >
       {timing.word}

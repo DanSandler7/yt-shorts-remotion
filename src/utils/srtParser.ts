@@ -9,6 +9,17 @@ export interface WordTiming {
   word: string;
   startFrame: number;
   endFrame: number;
+  phraseIndex: number;
+  phraseStartFrame: number;
+  phraseEndFrame: number;
+}
+
+export interface PhraseTiming {
+  phraseIndex: number;
+  text: string;
+  startFrame: number;
+  endFrame: number;
+  words: WordTiming[];
 }
 
 /** Parse a SRT timestamp string "HH:MM:SS,mmm" into milliseconds */
@@ -50,8 +61,7 @@ export function parseSrt(srtContent: string): SrtEntry[] {
 
 /**
  * Convert parsed SRT entries into a flat list of WordTiming objects.
- * Word timestamps are evenly distributed across the caption's duration
- * unless word-level timing is already embedded.
+ * Word timestamps are evenly distributed across the caption's duration.
  */
 export function srtToWordTimings(
   entries: SrtEntry[],
@@ -59,7 +69,8 @@ export function srtToWordTimings(
 ): WordTiming[] {
   const timings: WordTiming[] = [];
 
-  for (const entry of entries) {
+  for (let phraseIndex = 0; phraseIndex < entries.length; phraseIndex++) {
+    const entry = entries[phraseIndex];
     const words = entry.text
       .split(/\s+/)
       .map((w) => w.trim())
@@ -67,6 +78,8 @@ export function srtToWordTimings(
 
     if (words.length === 0) continue;
 
+    const phraseStartFrame = Math.round((entry.startMs / 1000) * fps);
+    const phraseEndFrame = Math.round((entry.endMs / 1000) * fps);
     const totalMs = entry.endMs - entry.startMs;
     const msPerWord = totalMs / words.length;
 
@@ -78,11 +91,52 @@ export function srtToWordTimings(
         word: words[i],
         startFrame: Math.round((wordStartMs / 1000) * fps),
         endFrame: Math.round((wordEndMs / 1000) * fps),
+        phraseIndex,
+        phraseStartFrame,
+        phraseEndFrame,
       });
     }
   }
 
   return timings;
+}
+
+/** Group word timings into phrase-level objects for one-phrase-at-a-time display. */
+export function wordTimingsToPhrases(wordTimings: WordTiming[]): PhraseTiming[] {
+  const phraseMap = new Map<number, PhraseTiming>();
+
+  for (const timing of wordTimings) {
+    let phrase = phraseMap.get(timing.phraseIndex);
+    if (!phrase) {
+      phrase = {
+        phraseIndex: timing.phraseIndex,
+        text: "",
+        startFrame: timing.phraseStartFrame,
+        endFrame: timing.phraseEndFrame,
+        words: [],
+      };
+      phraseMap.set(timing.phraseIndex, phrase);
+    }
+    phrase.words.push(timing);
+    phrase.text = phrase.words.map((w) => w.word).join(" ");
+  }
+
+  return Array.from(phraseMap.values()).sort(
+    (a, b) => a.phraseIndex - b.phraseIndex
+  );
+}
+
+/** Returns the phrase index active at the given frame, or -1 if in a gap. */
+export function getActivePhraseIndex(
+  phrases: PhraseTiming[],
+  frame: number
+): number {
+  for (const phrase of phrases) {
+    if (frame >= phrase.startFrame && frame < phrase.endFrame) {
+      return phrase.phraseIndex;
+    }
+  }
+  return -1;
 }
 
 /** Returns the total duration in frames derived from the last SRT entry */

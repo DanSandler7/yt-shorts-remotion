@@ -1,44 +1,79 @@
 import React from "react";
-import { WordTiming } from "../utils/srtParser";
+import { useCurrentFrame, useVideoConfig } from "remotion";
+import {
+  WordTiming,
+  PhraseTiming,
+  getActivePhraseIndex,
+} from "../utils/srtParser";
+import {
+  CaptionStyle,
+  CaptionPosition,
+  CaptionDisplayMode,
+  captionTopOffset,
+} from "../utils/captionStyles";
 import CaptionWord from "./CaptionWord";
 
 interface CaptionRendererProps {
   wordTimings: WordTiming[];
-  topPad: number;
+  phrases: PhraseTiming[];
+  topPad?: number;
+  captionPosition: CaptionPosition;
+  displayMode: CaptionDisplayMode;
+  captionStyle: CaptionStyle;
+  fontSize: number;
+  hookScale?: number;
 }
 
-/**
- * Lays out all words as a flowing inline block inside a fixed-position
- * container. Each word is rendered by CaptionWord which handles its own
- * active/inactive state.
- */
-const CaptionRenderer: React.FC<CaptionRendererProps> = ({ wordTimings, topPad }) => {
+const CaptionRenderer: React.FC<CaptionRendererProps> = ({
+  wordTimings,
+  phrases,
+  topPad,
+  captionPosition,
+  displayMode,
+  captionStyle,
+  fontSize,
+  hookScale = 1,
+}) => {
+  const frame = useCurrentFrame();
+  const { height } = useVideoConfig();
+
+  const activePhraseIndex = getActivePhraseIndex(phrases, frame);
+
+  const visibleWords =
+    displayMode === "phrase" && activePhraseIndex >= 0
+      ? wordTimings.filter((w) => w.phraseIndex === activePhraseIndex)
+      : wordTimings;
+
+  const top =
+    topPad !== undefined ? topPad : captionTopOffset(captionPosition, height);
+  const isPercent = typeof top === "string";
+
   return (
     <div
       style={{
         position: "absolute",
-        top: topPad,
+        top: isPercent ? top : top,
         left: 0,
         right: 0,
-        padding: "0 64px",
+        padding: "0 72px",
         boxSizing: "border-box",
+        transform: isPercent ? "translateY(-50%)" : undefined,
       }}
     >
       <div
         style={{
           fontFamily: "'Arial Black', 'Helvetica Neue', Arial, sans-serif",
-          fontSize: 68,
-          lineHeight: 1.3,
+          fontSize: fontSize * hookScale,
+          lineHeight: 1.25,
           textAlign: "center",
           display: "flex",
           flexWrap: "wrap",
           justifyContent: "center",
           alignItems: "flex-end",
-          gap: "0 0",
         }}
       >
-        {wordTimings.map((timing, i) => (
-          <CaptionWord key={i} timing={timing} />
+        {visibleWords.map((timing, i) => (
+          <CaptionWord key={i} timing={timing} style={captionStyle} />
         ))}
       </div>
     </div>
